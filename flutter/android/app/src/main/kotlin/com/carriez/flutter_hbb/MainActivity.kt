@@ -22,6 +22,11 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.view.WindowManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
@@ -123,18 +128,52 @@ class MainActivity : FlutterActivity() {
     }
 
     private val touchpadFix by lazy {
-        TouchpadPointerFix(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
+        TouchpadPointerFix(resources.displayMetrics.density)
+    }
+
+    // Test build only: shows what the touchpad fix did with the last gesture, so a
+    // screenshot can tell how this tablet reports its touchpad.
+    private var touchpadNoteView: TextView? = null
+    private var shownTouchpadNote = ""
+    private val hideTouchpadNote = Runnable { touchpadNoteView?.visibility = View.GONE }
+
+    private fun showTouchpadNote() {
+        val note = touchpadFix.lastNote
+        if (note.isEmpty() || note == shownTouchpadNote) return
+        shownTouchpadNote = note
+        val view = touchpadNoteView ?: TextView(this).also {
+            it.setBackgroundColor(Color.argb(170, 0, 0, 0))
+            it.setTextColor(Color.WHITE)
+            it.textSize = 12f
+            it.setPadding(12, 6, 12, 6)
+            it.isClickable = false
+            it.isFocusable = false
+            addContentView(it, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ))
+            touchpadNoteView = it
+        }
+        view.text = note
+        view.visibility = View.VISIBLE
+        view.removeCallbacks(hideTouchpadNote)
+        view.postDelayed(hideTouchpadNote, 3000)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        return touchpadFix.dispatchGeneric(event, ::superDispatchGeneric)
+        val handled = touchpadFix.dispatchGeneric(event, ::superDispatchGeneric)
             ?: super.dispatchGenericMotionEvent(event)
+        showTouchpadNote()
+        return handled
     }
 
     override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
         if (event == null) return super.dispatchTouchEvent(null)
-        return touchpadFix.dispatchTouch(event, ::superDispatchTouch, ::superDispatchGeneric)
+        val handled = touchpadFix.dispatchTouch(event, ::superDispatchTouch, ::superDispatchGeneric)
             ?: super.dispatchTouchEvent(event)
+        showTouchpadNote()
+        return handled
     }
 
     private fun superDispatchGeneric(event: MotionEvent): Boolean =
