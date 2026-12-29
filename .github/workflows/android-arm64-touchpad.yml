@@ -2,6 +2,9 @@ name: Android arm64 touchpad test build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - android-touchpad-fix
 
 permissions:
   contents: read
