@@ -23,7 +23,8 @@ import kotlin.math.min
  *  - A button-less finger stream (DOWN/MOVE/UP) from a pad that also reports hover. This is
  *    how HarmonyOS and Android 12/13 pads report a two-finger swipe and a light tap (#17320).
  *    Its movement becomes ACTION_SCROLL wheel steps, and a short stream becomes a click:
- *    one finger left, two fingers right. The approach follows upstream PR #17321.
+ *    one finger left, two fingers right. A second finger tapping while the first rests on
+ *    the pad is a right click too. The approach follows upstream PR #17321.
  *  - A button-less finger stream from a pad that never reports hover (its contact is the
  *    cursor): turned into hover, and a short tap becomes a left click.
  *
@@ -60,6 +61,8 @@ internal class TouchpadPointerFix(density: Float) {
     private var maxTravel = 0f
     private var maxPointers = 1
     private var scrolled = false
+    private var clicked = false
+    private var fingerDownTime = 0L
     private var cursorX = Float.NaN
     private var cursorY = Float.NaN
 
@@ -109,6 +112,8 @@ internal class TouchpadPointerFix(density: Float) {
         maxTravel = 0f
         maxPointers = 1
         scrolled = false
+        clicked = false
+        fingerDownTime = event.eventTime
         mode = when {
             event.buttonState != 0 -> Mode.BUTTON
             hoverDevices.contains(event.deviceId) -> Mode.SCROLL
@@ -168,8 +173,17 @@ internal class TouchpadPointerFix(density: Float) {
                 }
             }
             Mode.SCROLL -> {
+                if (action == MotionEvent.ACTION_POINTER_DOWN) fingerDownTime = event.eventTime
                 handleScroll(event, superGeneric)
-                if (action == MotionEvent.ACTION_UP && isTap(event)) {
+                if (action == MotionEvent.ACTION_POINTER_UP && !clicked && !scrolled &&
+                    maxTravel <= tapMaxTravelPx && event.eventTime - fingerDownTime <= TAP_MAX_MS
+                ) {
+                    // A second finger tapped while another stays on the pad (or two fingers
+                    // tapped together): right click.
+                    clicked = true
+                    sendClick(event, MotionEvent.BUTTON_SECONDARY, cursorX, cursorY, superTouch)
+                }
+                if (action == MotionEvent.ACTION_UP && !clicked && isTap(event)) {
                     val button = if (maxPointers >= 2) MotionEvent.BUTTON_SECONDARY else MotionEvent.BUTTON_PRIMARY
                     sendClick(event, button, cursorX, cursorY, superTouch)
                 }
