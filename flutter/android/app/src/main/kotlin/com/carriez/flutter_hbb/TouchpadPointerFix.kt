@@ -2,6 +2,7 @@ package com.carriez.flutter_hbb
 
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -33,11 +34,12 @@ import kotlin.math.min
  */
 internal class TouchpadPointerFix(private val density: Float) {
     companion object {
+        private const val TAG = "RdTouchpad"
         private const val SCROLL_STEP_DP = 16f
         private const val MAX_STEPS_PER_EVENT = 5
         private const val NATURAL_SCROLL = true
-        private const val TAP_MAX_MS = 300L
-        private const val TAP_MAX_TRAVEL_DP = 8f
+        private const val TAP_MAX_MS = 450L
+        private const val TAP_MAX_TRAVEL_DP = 14f
     }
 
     private val scrollStepPx = SCROLL_STEP_DP * density
@@ -69,7 +71,45 @@ internal class TouchpadPointerFix(private val density: Float) {
 
     /** Short description of the last touchpad gesture, for the on-screen test overlay. */
     var lastNote: String = ""
+        private set(value) {
+            field = value
+            noteSeq++
+            Log.d(TAG, "-> $value")
+        }
+
+    /** Goes up with every note, so the overlay shows a note again even when it repeats. */
+    var noteSeq = 0
         private set
+
+    /** Logs every pointer event that is not from the touchscreen (adb logcat -s RdTouchpad). */
+    fun log(event: MotionEvent) {
+        if (!event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) ||
+            event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return
+        val sb = StringBuilder()
+        sb.append("t=").append(event.eventTime)
+            .append(" dev=").append(event.deviceId)
+            .append(" src=0x").append(Integer.toHexString(event.source))
+            .append(' ').append(MotionEvent.actionToString(event.action))
+            .append(" n=").append(event.pointerCount)
+            .append(" btn=").append(event.buttonState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) sb.append(" cls=").append(event.classification)
+        for (i in 0 until event.pointerCount) {
+            sb.append(" [id=").append(event.getPointerId(i))
+                .append(" tool=").append(event.getToolType(i))
+                .append(' ').append(event.getX(i).toInt()).append(',').append(event.getY(i).toInt())
+                .append(']')
+        }
+        val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+        val h = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+        if (v != 0f || h != 0f) sb.append(" scroll=").append(h).append(',').append(v)
+        Log.d(TAG, sb.toString())
+    }
+
+    fun log(event: KeyEvent) {
+        Log.d(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} " +
+            "${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"} dev=${event.deviceId} " +
+            "src=0x${Integer.toHexString(event.source)} repeat=${event.repeatCount}")
+    }
 
     fun dispatchGeneric(event: MotionEvent, superGeneric: (MotionEvent) -> Boolean): Boolean? {
         if (!isPadPointer(event) || !isUnclassified(event)) return null
@@ -189,6 +229,9 @@ internal class TouchpadPointerFix(private val density: Float) {
                     // tapped together): right click.
                     clicked = true
                     sendClick(event, MotionEvent.BUTTON_SECONDARY, cursorX, cursorY, superTouch)
+                } else if (action == MotionEvent.ACTION_POINTER_UP && !clicked) {
+                    lastNote = "pad finger up, no click: scrolled=$scrolled " +
+                        "${event.eventTime - fingerDownTime}ms move=${(maxTravel / density).toInt()}dp"
                 }
                 if (action == MotionEvent.ACTION_UP && !clicked && isTap(event)) {
                     val button = if (maxPointers >= 2) MotionEvent.BUTTON_SECONDARY else MotionEvent.BUTTON_PRIMARY
