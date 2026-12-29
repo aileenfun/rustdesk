@@ -21,6 +21,7 @@ import android.os.IBinder
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
@@ -121,29 +122,26 @@ class MainActivity : FlutterActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private val touchpadFix by lazy {
+        TouchpadPointerFix(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!TouchpadPointerFix.needsRelabel(event)) {
-            return super.dispatchGenericMotionEvent(event)
-        }
-        val fixed = TouchpadPointerFix.relabel(event)
-        try {
-            return super.dispatchGenericMotionEvent(fixed)
-        } finally {
-            fixed.recycle()
-        }
+        return touchpadFix.dispatchGeneric(event, ::superDispatchGeneric)
+            ?: super.dispatchGenericMotionEvent(event)
     }
 
     override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
-        if (event == null || !TouchpadPointerFix.needsRelabel(event)) {
-            return super.dispatchTouchEvent(event)
-        }
-        val fixed = TouchpadPointerFix.relabel(event)
-        try {
-            return super.dispatchTouchEvent(fixed)
-        } finally {
-            fixed.recycle()
-        }
+        if (event == null) return super.dispatchTouchEvent(null)
+        return touchpadFix.dispatchTouch(event, ::superDispatchTouch, ::superDispatchGeneric)
+            ?: super.dispatchTouchEvent(event)
     }
+
+    private fun superDispatchGeneric(event: MotionEvent): Boolean =
+        super.dispatchGenericMotionEvent(event)
+
+    private fun superDispatchTouch(event: MotionEvent): Boolean =
+        super.dispatchTouchEvent(event)
 
     private fun requestMediaProjection() {
         val intent = Intent(this, PermissionRequestTransparentActivity::class.java).apply {

@@ -1733,6 +1733,12 @@ class InputModel {
     _lastScale = 1.0;
     _stopFling = true;
     if (isViewOnly) return;
+    // An Android touchpad's two-finger swipe arrives as a trackpad pan. Switch
+    // to physical-mouse mode so the touch gesture layer does not also move the
+    // canvas.
+    if (isAndroid && !isPhysicalMouse.value) {
+      isPhysicalMouse.value = true;
+    }
     if (isViewCamera) return;
     if (peerPlatform == kPeerPlatformAndroid) {
       handlePointerEvent('touch', kMouseEventTypePanStart, e.position);
