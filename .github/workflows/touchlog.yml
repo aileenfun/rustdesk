@@ -1,0 +1,29 @@
+name: TouchLog
+on:
+  push:
+    branches: [touchpad-event-logger]
+    paths-ignore: ['out/**']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - run: |
+          set -eux
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls -d $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          mkdir -p obj dex out
+          javac -source 11 -target 11 -classpath "$JAR" -d obj $(find src -name '*.java')
+          $BT/d8 --min-api 26 --lib "$JAR" --output dex $(find obj -name '*.class')
+          $BT/aapt2 link -I "$JAR" --manifest AndroidManifest.xml -o u.apk
+          (cd dex && zip ../u.apk classes.dex)
+          $BT/zipalign -f 4 u.apk a.apk
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias d -keyalg RSA -keysize 2048 -validity 3650 -dname CN=TouchLog
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --key-pass pass:android --out out/touchlog.apk a.apk
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add out/touchlog.apk
+          git commit -m "touchlog.apk"
+          git push
