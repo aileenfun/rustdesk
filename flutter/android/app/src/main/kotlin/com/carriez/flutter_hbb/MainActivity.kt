@@ -119,10 +119,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        touchpadFix.dispatchKey(event, ::superDispatchTouch)?.let {
-            showTouchpadNote()
-            return it
-        }
         if (event.action == KeyEvent.ACTION_DOWN &&
             KeyEvent.isModifierKey(event.keyCode) && currentFocus == null) {
             // Android can drop modifier-first input when the native view has no focus.
@@ -135,14 +131,30 @@ class MainActivity : FlutterActivity() {
         TouchpadPointerFix(resources.displayMetrics.density)
     }
 
+    private val touchpadCapture by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            TouchpadCapture(
+                this, { findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID) },
+                ::superDispatchTouch, ::superDispatchGeneric, ::showTouchpadNote
+            )
+        } else null
+    }
+
+    override fun onPointerCaptureChanged(hasCapture: Boolean) {
+        super.onPointerCaptureChanged(hasCapture)
+        touchpadCapture?.onCaptureChanged(hasCapture)
+    }
+
+    override fun dispatchTrackballEvent(event: MotionEvent): Boolean =
+        touchpadCapture?.handle(event) == true || super.dispatchTrackballEvent(event)
+
     // Test build only: shows what the touchpad fix did with the last gesture, so a
     // screenshot can tell how this tablet reports its touchpad.
     private var touchpadNoteView: TextView? = null
     private var shownTouchpadNote = ""
     private val hideTouchpadNote = Runnable { touchpadNoteView?.visibility = View.GONE }
 
-    private fun showTouchpadNote() {
-        val note = touchpadFix.lastNote
+    private fun showTouchpadNote(note: String = touchpadFix.lastNote) {
         if (note.isEmpty() || note == shownTouchpadNote) return
         shownTouchpadNote = note
         val view = touchpadNoteView ?: TextView(this).also {
@@ -166,6 +178,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (touchpadCapture?.handle(event) == true) return true
+        if (touchpadFix.isPadHover(event)) touchpadCapture?.onPadHover(event.x, event.y)
         val handled = touchpadFix.dispatchGeneric(event, ::superDispatchGeneric)
             ?: super.dispatchGenericMotionEvent(event)
         showTouchpadNote()
@@ -443,6 +457,10 @@ class MainActivity : FlutterActivity() {
                     } else {
                         result.success(true)
                     }
+                }
+                "touchpad_session" -> {
+                    touchpadCapture?.setSession(call.arguments as Boolean)
+                    result.success(true)
                 }
                 "enable_soft_keyboard" -> {
                     // https://blog.csdn.net/hanye2020/article/details/105553780

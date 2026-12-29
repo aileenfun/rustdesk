@@ -3,7 +3,6 @@ package com.carriez.flutter_hbb
 import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
-import android.view.KeyEvent
 import android.view.MotionEvent
 import kotlin.math.abs
 import kotlin.math.min
@@ -81,6 +80,9 @@ internal class TouchpadPointerFix(private val density: Float) {
         if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) hoverDevices.add(event.deviceId)
         return relabel(event, event.action, event.buttonState, superGeneric)
     }
+
+    fun isPadHover(event: MotionEvent): Boolean =
+        event.actionMasked == MotionEvent.ACTION_HOVER_MOVE && isPadPointer(event) && hasFinger(event)
 
     fun dispatchTouch(
         event: MotionEvent,
@@ -200,59 +202,6 @@ internal class TouchpadPointerFix(private val density: Float) {
                 true
             }
             Mode.NONE -> true
-        }
-    }
-
-    /**
-     * Some systems (seen on HarmonyOS) turn a touchpad's secondary click into a Back key.
-     * When that key comes from a pad that reports finger hover, send a right button instead.
-     */
-    fun dispatchKey(event: KeyEvent, superTouch: (MotionEvent) -> Boolean): Boolean? {
-        if (event.keyCode != KeyEvent.KEYCODE_BACK) return null
-        if (!hoverDevices.contains(event.deviceId)) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                lastNote = "back key device=${event.deviceId} source=0x${Integer.toHexString(event.source)}"
-            }
-            return null
-        }
-        when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
-                lastNote = "pad back key -> right click"
-                sendButton(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, event.deviceId,
-                    event.metaState, superTouch)
-            }
-            KeyEvent.ACTION_UP -> sendButton(MotionEvent.ACTION_UP, 0, event.deviceId,
-                event.metaState, superTouch)
-        }
-        return true
-    }
-
-    private var buttonDownTime = 0L
-
-    private fun sendButton(
-        action: Int, buttons: Int, deviceId: Int, metaState: Int,
-        superTouch: (MotionEvent) -> Boolean
-    ) {
-        if (cursorX.isNaN()) return
-        val now = SystemClock.uptimeMillis()
-        if (action == MotionEvent.ACTION_DOWN) buttonDownTime = now
-        val props = arrayOf(MotionEvent.PointerProperties().apply {
-            id = 0
-            toolType = MotionEvent.TOOL_TYPE_MOUSE
-        })
-        val coords = arrayOf(MotionEvent.PointerCoords().apply {
-            x = cursorX
-            y = cursorY
-            pressure = if (action == MotionEvent.ACTION_DOWN) 1f else 0f
-        })
-        val e = MotionEvent.obtain(
-            buttonDownTime, now, action, 1, props, coords,
-            metaState, buttons, 1f, 1f, deviceId, 0, InputDevice.SOURCE_MOUSE, 0
-        )
-        try {
-            superTouch(e)
-        } finally {
-            e.recycle()
         }
     }
 
