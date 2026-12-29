@@ -135,8 +135,11 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             TouchpadCapture(
                 this, { findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID) },
-                ::superDispatchTouch, ::superDispatchGeneric, ::showTouchpadNote
-            )
+                ::superDispatchTouch, ::superDispatchGeneric
+            ) { note ->
+                shownTouchpadNote = ""  // show a repeated gesture again
+                showTouchpadNote(note)
+            }
         } else null
     }
 
