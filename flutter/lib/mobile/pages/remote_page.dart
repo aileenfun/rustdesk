@@ -139,7 +139,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     });
     WakelockManager.enable(_uniqueKey);
     _keepAlive.attach();
-    if (isAndroid) gFFI.invokeMethod("touchpad_session", true);
+    if (isAndroid) {
+      gFFI.invokeMethod("touchpad_session", true);
+      gFFI.invokeMethod("touchpad_speed", _touchpadSpeed());
+    }
     _physicalFocusNode.requestFocus();
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
@@ -1312,6 +1315,14 @@ class CursorPaint extends StatelessWidget {
   }
 }
 
+const _kOptionTouchpadSpeed = 'touchpad-cursor-speed';
+const _kDefaultTouchpadSpeed = 70;
+
+/// Cursor speed of a touchpad in percent. It does not change the remote mouse settings.
+int _touchpadSpeed() =>
+    int.tryParse(bind.mainGetLocalOption(key: _kOptionTouchpadSpeed)) ??
+    _kDefaultTouchpadSpeed;
+
 void showOptions(
     BuildContext context, String id, OverlayDialogManager dialogManager) async {
   var displays = <Widget>[];
@@ -1476,7 +1487,28 @@ void showOptions(
                 : null,
             title: e.value.child)))
         .toList();
+    final touchpadSpeed = _touchpadSpeed().clamp(20, 200).toDouble().obs;
     final toggles = [
+      if (isAndroid)
+        Obx(() => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('触摸板速度 / Touchpad speed: ${touchpadSpeed.value.round()}%'),
+                Slider(
+                  min: 20,
+                  max: 200,
+                  divisions: 36,
+                  value: touchpadSpeed.value,
+                  onChanged: (v) {
+                    touchpadSpeed.value = v;
+                    gFFI.invokeMethod("touchpad_speed", v.round());
+                  },
+                  onChangeEnd: (v) => bind.mainSetLocalOption(
+                      key: _kOptionTouchpadSpeed, value: '${v.round()}'),
+                ),
+              ],
+            )),
+      if (isAndroid) const Divider(color: MyTheme.border),
       ...cursorTogglesList,
       if (cursorToggles.isNotEmpty) const Divider(color: MyTheme.border),
       ...displayTogglesList,

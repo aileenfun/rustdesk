@@ -78,6 +78,9 @@ internal class TouchpadGestures(
     private var vertical: Boolean? = null
     private val speed = ArrayDeque<Pair<Long, Float>>()
 
+    /** Scales the cursor only, on top of the pointer acceleration. */
+    var cursorSpeed = 1f
+
     /** When [onTime] has to be called to release a tap, or 0. */
     var deadline = 0L
         private set
@@ -232,7 +235,7 @@ internal class TouchpadGestures(
             c.moving = true
             if (hold == Hold.DRAG) out.note("pad drag")
         }
-        if (dx != 0f || dy != 0f) out.move(dx * gain, dy * gain)
+        if (dx != 0f || dy != 0f) out.move(dx * gain * cursorSpeed, dy * gain * cursorSpeed)
     }
 
     private fun scroll(dx: Float, dy: Float, gain: Float) {

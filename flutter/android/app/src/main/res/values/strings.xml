@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">RustDesk</string>
     <string name="accessibility_service_description">Allow other devices to control your phone using virtual touch, when RustDesk screen sharing is established</string>
+    <string name="session_key_service_description">Send keyboard shortcuts such as Alt+F4, Alt+Tab and the Windows key to the remote computer while a remote session is in front. Home on the keyboard acts as Esc. It cannot read the screen.</string>
     <string name="foreground_service_special_use_subtype">Keeps the RustDesk remote desktop host available for authorized unattended connections and foreground notifications without starting screen capture before user approval.</string>
 </resources>

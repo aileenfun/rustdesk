@@ -74,5 +74,20 @@ fun main(args: Array<String>) {
     g.frame(base + 2150, two, false); g.frame(base + 2200, emptyList(), false)
     expect("press with two fingers -> right only", listOf("right"), out.log.map { it.second })
     expect("nothing left pressed", 0, out.held)
+
+    // The speed setting scales the cursor and nothing else.
+    fun glide(speed: Float): Float {
+        var px = 0f
+        val o = object : TouchpadGestures.Output {
+            override fun move(dx: Float, dy: Float) { px += dx }
+            override fun button(button: Int, down: Boolean) {}
+            override fun scroll(h: Int, v: Int) {}
+            override fun note(text: String) {}
+        }
+        val p = TouchpadGestures(o, 17f, 1.56f, 36f).apply { cursorSpeed = speed }
+        for (i in 0..20) p.frame(1000L + i * 20, listOf(TouchpadGestures.Finger(0, 300f + i * 10, 300f)), false)
+        return px
+    }
+    expect("half speed -> half distance", true, Math.abs(glide(1f) / 2 - glide(0.5f)) < 0.01f && glide(1f) > 0f)
     if (bad != 0) exitProcess(1)
 }

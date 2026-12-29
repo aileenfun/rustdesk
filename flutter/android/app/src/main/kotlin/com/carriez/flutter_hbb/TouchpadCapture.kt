@@ -50,6 +50,13 @@ internal class TouchpadCapture(
         schedule()
     }
 
+    /** Cursor speed in percent, set from the session's display settings. */
+    var speed = 100
+        set(value) {
+            field = value.coerceIn(10, 300)
+            gestures?.cursorSpeed = field / 100f
+        }
+
     fun setSession(open: Boolean) {
         sessions = if (open) sessions + 1 else maxOf(0, sessions - 1)
         if (sessions == 0 && captured) target()?.releasePointerCapture()
@@ -127,7 +134,10 @@ internal class TouchpadCapture(
         val screen = hypot(metrics.widthPixels.toFloat(), metrics.heightPixels.toFloat())
         gesturesDevice = event.deviceId
         return TouchpadGestures(this, perMm, 0.8f * screen / hypot(width, height), 16f * metrics.density)
-            .also { gestures = it }
+            .also {
+                it.cursorSpeed = speed / 100f
+                gestures = it
+            }
     }
 
     private fun schedule() {

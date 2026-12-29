@@ -131,6 +131,8 @@ class MainActivity : FlutterActivity() {
         TouchpadPointerFix(resources.displayMetrics.density)
     }
 
+    private var openSessions = 0
+
     private val touchpadCapture by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             TouchpadCapture(
@@ -462,7 +464,14 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "touchpad_session" -> {
-                    touchpadCapture?.setSession(call.arguments as Boolean)
+                    val open = call.arguments as Boolean
+                    touchpadCapture?.setSession(open)
+                    openSessions = if (open) openSessions + 1 else maxOf(0, openSessions - 1)
+                    SessionKeyService.setTarget(if (openSessions > 0) this else null)
+                    result.success(true)
+                }
+                "touchpad_speed" -> {
+                    touchpadCapture?.speed = call.arguments as Int
                     result.success(true)
                 }
                 "enable_soft_keyboard" -> {
