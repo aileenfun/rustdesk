@@ -1,0 +1,26 @@
+name: Put a built APK on the apk-out branch
+on:
+  push:
+    branches: [touchpad-event-logger]
+    paths: [apk-run-id]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          gh run download "$(cat apk-run-id)" -R "$GITHUB_REPOSITORY" -D dl
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git switch --orphan apk-out
+          find dl -name '*.apk' -exec mv {} . \;
+          sha256sum *.apk | tee SHA256SUMS
+          git add *.apk SHA256SUMS
+          git commit -m "APK from Actions"
+          git push -f origin apk-out

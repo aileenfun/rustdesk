@@ -2,7 +2,7 @@ name: TouchLog
 on:
   push:
     branches: [touchpad-event-logger]
-    paths-ignore: ['out/**']
+    paths-ignore: ['out/**', 'apk-run-id', '.github/workflows/fetch-apk.yml']
 permissions:
   contents: write
 jobs:
