@@ -119,6 +119,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        touchpadFix.dispatchKey(event, ::superDispatchTouch)?.let {
+            showTouchpadNote()
+            return it
+        }
         if (event.action == KeyEvent.ACTION_DOWN &&
             KeyEvent.isModifierKey(event.keyCode) && currentFocus == null) {
             // Android can drop modifier-first input when the native view has no focus.
