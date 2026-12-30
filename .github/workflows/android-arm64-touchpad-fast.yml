@@ -58,7 +58,9 @@ jobs:
       - name: Patch flutter
         run: |
           cd $(dirname $(dirname $(which flutter)))
-          git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+          patch=${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+          # The Flutter cache is saved after this step, so it may be patched already.
+          git apply --reverse --check "$patch" || git apply "$patch"
 
       - name: Get Flutter packages (lockfile enforced)
         working-directory: flutter
@@ -94,11 +96,22 @@ jobs:
           path: ~/.android/debug.keystore
           key: touchpad-debug-keystore
 
+      - name: Create the debug signing key on the first build
+        run: |
+          ks=~/.android/debug.keystore
+          mkdir -p ~/.android
+          [ -f "$ks" ] || keytool -genkeypair -keystore "$ks" -storetype PKCS12 \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -list -keystore "$ks" -storepass android | grep SHA-256
+
       - name: Build APK
         shell: bash
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          # Otherwise the runner's XDG settings may put debug.keystore elsewhere.
+          ANDROID_USER_HOME: /home/runner/.android
         run: |
           export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
           sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx2g/g" ./flutter/android/gradle.properties
