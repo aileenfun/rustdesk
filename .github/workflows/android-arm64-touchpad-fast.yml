@@ -120,7 +120,10 @@ jobs:
           cp ${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so ./flutter/android/app/src/main/jniLibs/arm64-v8a/
           cp ./rustlib/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/arm64-v8a/librustdesk.so
           pushd flutter
-          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          if ! flutter build apk --release --target-platform android-arm64 --split-per-abi 2>&1 | tee /tmp/build.log; then
+            grep -E '(^e: |Error: |went wrong|^> )' /tmp/build.log | head -9 | sed 's/^/::error::/'
+            exit 1
+          fi
           popd
           mkdir -p out
           mv flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/rustdesk-${{ env.VERSION }}-aarch64-touchpad-${{ github.ref_name == 'android-touchpad-fix-v9' && 'v10' || github.ref_name == 'android-touchpad-fix-v8' && 'v8' || github.ref_name == 'android-touchpad-fix-v6' && 'v6' || github.ref_name == 'android-touchpad-fix-v5' && 'v5' || github.ref_name == 'android-touchpad-fix-v4' && 'v4' || github.ref_name == 'android-touchpad-fix-v3' && 'v3' || 'v2' }}.apk

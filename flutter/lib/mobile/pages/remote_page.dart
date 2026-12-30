@@ -26,6 +26,7 @@ import '../../utils/image.dart';
 import '../session_keep_alive.dart';
 import '../widgets/dialog.dart';
 import '../widgets/custom_scale_widget.dart';
+import 'server_page.dart' show androidVoiceKeyHandler;
 
 final initText = '1' * 1024;
 
