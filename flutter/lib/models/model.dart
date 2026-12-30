@@ -2866,6 +2866,8 @@ class CanvasModel with ChangeNotifier {
 
   void saveMobileOffsetBeforeSoftKeyboard() {
     _timerMobileRestoreCanvasOffset?.cancel();
+    // Reopened before the last restore ran: the canvas is still where the keyboard moved it.
+    if (_offsetBeforeMobileSoftKeyboard != null) return;
     _offsetBeforeMobileSoftKeyboard = Offset(_x, _y);
     _scaleBeforeMobileSoftKeyboard = _scale;
   }
@@ -2878,11 +2880,26 @@ class CanvasModel with ChangeNotifier {
     if (targetOffset == null || targetScale == null) {
       return;
     }
+    _restoreMobileOffset(targetOffset, targetScale, 0);
+  }
+
+  void _restoreMobileOffset(
+      Offset targetOffset, double targetScale, int retries) {
     _timerMobileRestoreCanvasOffset = Timer(Duration(milliseconds: 100), () {
+      // The keyboard may still be closing. The size is only right once it is gone.
+      if (retries < 20 &&
+          MediaQueryData.fromView(ui.window).viewInsets.bottom > 0) {
+        _restoreMobileOffset(targetOffset, targetScale, retries + 1);
+        return;
+      }
       updateSize();
-      _x = targetOffset.dx;
-      _y = targetOffset.dy;
       _scale = targetScale;
+      // Never leave a gap: center an image that fits, keep a larger one over the screen.
+      double place(double saved, double view, double image) => image <= view
+          ? (view - image) / 2
+          : min(max(saved, view - image), 0.0);
+      _x = place(targetOffset.dx, _size.width, getDisplayWidth() * _scale);
+      _y = place(targetOffset.dy, _size.height, getDisplayHeight() * _scale);
       _offsetBeforeMobileSoftKeyboard = null;
       _scaleBeforeMobileSoftKeyboard = null;
       notifyListeners();

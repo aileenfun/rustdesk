@@ -106,6 +106,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final FocusNode _physicalFocusNode = FocusNode();
   var _showEdit = false; // use soft keyboard
 
+  // Voice shortcut: the keyboard was opened for it and closes after the text arrived.
+  bool _openedForVoice = false;
+  bool _voiceEnded = false;
+  Timer? _voiceCloseTimer;
+
   Worker? _waylandKeyboardGateWorker;
   bool _waylandKeyboardGateInitialized = false;
 
@@ -143,6 +148,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       gFFI.invokeMethod("touchpad_session", true);
       gFFI.invokeMethod("touchpad_speed", _touchpadSpeed());
     }
+    if (isAndroid) androidVoiceKeyHandler = _onVoiceKey;
     _physicalFocusNode.requestFocus();
     HardwareKeyboard.instance.addHandler(_handleLocalKeyEvent);
     gFFI.inputModel.listenToMouse(true);
@@ -194,6 +200,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   @override
   Future<void> dispose() async {
     _keepAlive.detach();
+    if (androidVoiceKeyHandler == _onVoiceKey) androidVoiceKeyHandler = null;
+    _voiceCloseTimer?.cancel();
     if (isAndroid) gFFI.invokeMethod("touchpad_session", false);
     HardwareKeyboard.instance.removeHandler(_handleLocalKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
@@ -302,6 +310,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void onSoftKeyboardChanged(bool visible) {
     if (!visible) {
+      _voiceCloseTimer?.cancel();
+      _voiceEnded = false;
+      _openedForVoice = false;
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
       // [pi.version.isNotEmpty] -> check ready or not, avoid login without soft-keyboard
       if (gFFI.chatModel.chatWindowOverlayEntry == null &&
@@ -432,8 +443,55 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     }
   }
 
+  void _onVoiceKey(String state) {
+    if (!mounted) return;
+    _voiceCloseTimer?.cancel();
+    _voiceEnded = false;
+    switch (state) {
+      case 'start':
+        if (keyboardVisibilityController.isVisible) return;
+        if (!gFFI.ffiModel.pi.isSet.value ||
+            gFFI.ffiModel.viewOnly ||
+            !gFFI.ffiModel.keyboard) {
+          return;
+        }
+        _openedForVoice = true;
+        openKeyboard();
+        break;
+      case 'end':
+        if (!_openedForVoice) return;
+        // Recognition goes on after the release; each piece of text restarts a shorter wait.
+        _voiceEnded = true;
+        _closeVoiceKeyboardAfter(const Duration(seconds: 5));
+        break;
+      default:
+        if (_openedForVoice) _closeSoftKeyboard();
+    }
+  }
+
+  void _closeVoiceKeyboardAfter(Duration delay) {
+    _voiceCloseTimer?.cancel();
+    _voiceCloseTimer = Timer(delay, () {
+      if (mounted && _openedForVoice) _closeSoftKeyboard();
+    });
+  }
+
+  void _closeSoftKeyboard() {
+    _voiceCloseTimer?.cancel();
+    _voiceEnded = false;
+    _openedForVoice = false;
+    _timer?.cancel();
+    setState(() => _showEdit = false);
+    gFFI.invokeMethod("enable_soft_keyboard", false);
+    _mobileFocusNode.unfocus();
+    _physicalFocusNode.requestFocus();
+  }
+
   // handle mobile virtual keyboard
   void handleSoftKeyboardInput(String newValue) {
+    if (_voiceEnded) {
+      _closeVoiceKeyboardAfter(const Duration(milliseconds: 1500));
+    }
     if (!inputModel.keyboardInputAllowed) {
       return;
     }
@@ -533,13 +591,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                   ),
                   backgroundColor: MyTheme.accent,
                   onPressed: () {
+                    if (keyboardIsVisible) {
+                      _closeSoftKeyboard();
+                      return;
+                    }
                     setState(() {
-                      if (keyboardIsVisible) {
-                        _showEdit = false;
-                        gFFI.invokeMethod("enable_soft_keyboard", false);
-                        _mobileFocusNode.unfocus();
-                        _physicalFocusNode.requestFocus();
-                      } else if (_showGestureHelp) {
+                      if (_showGestureHelp) {
                         _showGestureHelp = false;
                       } else {
                         _showBar = !_showBar;

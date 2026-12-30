@@ -953,6 +953,10 @@ class ClientInfo extends StatelessWidget {
   }
 }
 
+/// Set by the remote page in front. Called with "start", "end" or "cancel" as the voice
+/// shortcut (Alt+V) is pressed, released, or could not start voice input.
+void Function(String state)? androidVoiceKeyHandler;
+
 void androidChannelInit() {
   gFFI.setMethodCallHandler((method, arguments) {
     debugPrint("flutter got android msg,$method,$arguments");
@@ -982,6 +986,11 @@ void androidChannelInit() {
         case "on_session_keep_alive_ended":
           {
             closeConnection();
+            break;
+          }
+        case "voice_key":
+          {
+            androidVoiceKeyHandler?.call(arguments as String);
             break;
           }
         case "on_media_projection_canceled":
